@@ -634,3 +634,37 @@ func New(app *app.App) tea.Model {
 
 	return model
 }
+
+// NewWithSession creates and initializes a new TUI application model with a specific session.
+func NewWithSession(app *app.App, sessionID string) tea.Model {
+	chatPage := chat.New(app)
+	keyMap := DefaultKeyMap()
+	keyMap.pageBindings = chatPage.Bindings()
+
+	model := &appModel{
+		currentPage: chat.ChatPageID,
+		app:         app,
+		status:      status.NewStatusCmp(),
+		loadedPages: make(map[page.PageID]bool),
+		keyMap:      keyMap,
+
+		pages: map[page.PageID]util.Model{
+			chat.ChatPageID: chatPage,
+		},
+
+		dialog:      dialogs.NewDialogCmp(),
+		completions: completions.New(),
+		selectedSessionID: sessionID,
+	}
+
+	// Load the session into the chat page if we have a valid session ID
+	if sessionID != "" {
+		session, err := app.Sessions.Get(context.Background(), sessionID)
+		if err == nil {
+			chatPageWithSession := chat.NewWithSession(app, session)
+			model.pages[chat.ChatPageID] = chatPageWithSession
+		}
+	}
+
+	return model
+}

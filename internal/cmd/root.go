@@ -33,6 +33,7 @@ func init() {
 
 	rootCmd.Flags().BoolP("help", "h", false, "Help")
 	rootCmd.Flags().BoolP("yolo", "y", false, "Automatically accept all permissions (dangerous mode)")
+	rootCmd.Flags().BoolP("continue", "C", false, "Continue the last session")
 
 	rootCmd.AddCommand(
 		runCmd,
@@ -80,14 +81,50 @@ crush -y
 
 		event.AppInitialized()
 
-		// Set up the TUI.
-		program := tea.NewProgram(
-			tui.New(app),
-			tea.WithAltScreen(),
-			tea.WithContext(cmd.Context()),
-			tea.WithMouseCellMotion(),            // Use cell motion instead of all motion to reduce event flooding
-			tea.WithFilter(tui.MouseEventFilter), // Filter mouse events based on focus state
-		)
+		// Check if we should continue the last session
+		shouldContinue, _ := cmd.Flags().GetBool("continue")
+		var program *tea.Program
+		if shouldContinue {
+			sessions, err := app.Sessions.List(cmd.Context())
+			if err != nil {
+				return fmt.Errorf("failed to list sessions: %w", err)
+			}
+			
+			if len(sessions) == 0 {
+				program = tea.NewProgram(
+					tui.New(app),
+					tea.WithAltScreen(),
+					tea.WithContext(cmd.Context()),
+					tea.WithMouseCellMotion(),
+					tea.WithFilter(tui.MouseEventFilter),
+				)
+			} else {
+				// Find the most recent session
+				mostRecent := sessions[0]
+				for _, s := range sessions {
+					if s.UpdatedAt > mostRecent.UpdatedAt {
+						mostRecent = s
+					}
+				}
+				
+				program = tea.NewProgram(
+					tui.NewWithSession(app, mostRecent.ID),
+					tea.WithAltScreen(),
+					tea.WithContext(cmd.Context()),
+					tea.WithMouseCellMotion(),
+					tea.WithFilter(tui.MouseEventFilter),
+				)
+			}
+		} else {
+			// Set up the TUI.
+			program = tea.NewProgram(
+				tui.New(app),
+				tea.WithAltScreen(),
+				tea.WithContext(cmd.Context()),
+				tea.WithMouseCellMotion(),            // Use cell motion instead of all motion to reduce event flooding
+				tea.WithFilter(tui.MouseEventFilter), // Filter mouse events based on focus state
+			)
+		}
 
 		go app.Subscribe(program)
 

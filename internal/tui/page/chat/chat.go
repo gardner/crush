@@ -130,6 +130,28 @@ func New(app *app.App) ChatPage {
 	}
 }
 
+func NewWithSession(app *app.App, session session.Session) ChatPage {
+	p := &chatPage{
+		app:         app,
+		keyMap:      DefaultKeyMap(),
+		header:      header.New(app.LSPClients),
+		sidebar:     sidebar.New(app.History, app.LSPClients, false),
+		chat:        chat.New(app),
+		editor:      editor.New(app),
+		splash:      splash.New(),
+		session:     session,
+		focusedPane: PanelTypeEditor, // Start with editor focused when continuing a session
+	}
+	
+	// Set the session in all the components
+	p.chat.SetSession(session)
+	p.sidebar.SetSession(session)
+	p.header.SetSession(session)
+	p.editor.SetSession(session)
+	
+	return p
+}
+
 func (p *chatPage) Init() tea.Cmd {
 	cfg := config.Get()
 	compact := cfg.Options.TUI.CompactMode
@@ -148,8 +170,12 @@ func (p *chatPage) Init() tea.Cmd {
 		p.splash.SetProjectInit(true)
 		p.isProjectInit = true
 		p.splashFullScreen = true
-	} else {
+	} else if p.session.ID == "" {
 		// Ready to chat: focus editor, splash in background
+		p.focusedPane = PanelTypeEditor
+		p.splashFullScreen = false
+	} else {
+		// Continuing a session: focus editor
 		p.focusedPane = PanelTypeEditor
 		p.splashFullScreen = false
 	}
